@@ -433,6 +433,10 @@ DOSSIER_IMAGE=dossier:local DOSSIER_PORT=3300 docker compose -f compose.producti
 
 In the public repository, `image.yml` pushes an image for every commit on `main` to `ghcr.io/<owner>/<repository>:<sha>` (lower case), once the checks and the end-to-end tests pass. A version tag (`v1.0.0`) then tags that commit's image with the version and `latest`.
 
+In `Koolsiddude/dossier_v2`, the [Image workflow](.github/workflows/image.yml) then promotes the tested Linux AMD64 image to Azure Container Registry and updates the Container App by digest. It waits for the new revision and checks `/api/health`, including the database. To retry, run **Actions → Image → Run workflow** on `main`.
+
+Restrict the GitHub `production` environment to `main`. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` as environment secrets, and `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_REGISTRY` (short name) and `AZURE_CONTAINER_APP` as environment variables. Federate the deployment identity with the repository's OIDC subject for `production`, with push permission on that registry and update permission on that app. Application passwords and database credentials stay in Azure, not in the build.
+
 ## The website
 
 `site/` is the project's website, plain HTML, CSS and a little JavaScript. `site/build.sh` puts it together in `_site/` with the README's screenshots (`.github/images/`), the app's icons and three of its fonts, so there's one copy of each. To look at it, serve `_site/` with any static server, for example `docker run --rm -p 8080:80 -v "$PWD/_site:/usr/share/nginx/html:ro" nginx:alpine`, then open http://localhost:8080. The public repository's Pages workflow publishes it when any of those change on `main`, and once a day. When the README's screenshots change, the site's change with them.

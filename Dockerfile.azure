@@ -1,0 +1,50 @@
+# Production fallback for classic ACR builds; GitHub builds use Dockerfile.
+FROM node:24-trixie-slim AS base
+WORKDIR /app
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1
+RUN corepack enable
+
+FROM base AS deps
+COPY package.json yarn.lock .yarnrc.yml ./
+RUN yarn install --immutable
+
+FROM deps AS build
+COPY . .
+RUN yarn generate && yarn build
+RUN mkdir /tools && node -e ' \
+  const version = (name) => require(`/app/node_modules/${name}/package.json`).version; \
+  const resolutions = require("/app/package.json").resolutions ?? {}; \
+  require("node:fs").writeFileSync("/tools/package.json", JSON.stringify({ \
+    private: true, \
+    dependencies: { prisma: version("prisma"), dotenv: version("dotenv"), "better-sqlite3": version("better-sqlite3") }, \
+    overrides: Object.fromEntries(Object.entries(resolutions).map(([from, to]) => [from.split("@npm:")[0], to])), \
+  }));' \
+  && cd /tools && npm install --omit=dev --no-audit --no-fund \
+  && cp -r /app/prisma7.config.ts /app/prisma /tools/
+RUN node_modules/.bin/esbuild prisma/seed.ts --bundle --platform=node --format=esm --target=node24 \
+  --external:pg-native --external:better-sqlite3 --outfile=/tools/seed.mjs \
+  --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);'
+RUN node_modules/.bin/esbuild scripts/hash-password.ts --bundle --platform=node --format=esm --target=node24 \
+  --outfile=/tools/hash-password.mjs --banner:js='#!/usr/bin/env node' \
+  && chmod 755 /tools/hash-password.mjs
+
+FROM base AS production
+ENV NODE_ENV=production DOSSIER_TELEMETRY=off DOSSIER_PROJECT_CHECKS=off \
+    PORT=3000 HOSTNAME=0.0.0.0 DOSSIER_DATA_DIR=/data
+COPY --from=deps /app/node_modules/playwright-core /tmp/playwright-core
+RUN node /tmp/playwright-core/cli.js install --with-deps --only-shell chromium \
+  && rm -rf /tmp/playwright-core /var/lib/apt/lists
+COPY --from=build /tools ./tools
+COPY --from=build /app/src/lib/azure-postgres.ts ./tools/azure-postgres.mts
+RUN ln -s /app/tools/hash-password.mjs /usr/local/bin/hash-password
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
+COPY docker/start.sh ./start.sh
+RUN mkdir -p /data .next/cache && chown node:node /data .next/cache
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+CMD ["./start.sh"]

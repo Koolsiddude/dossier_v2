@@ -2,6 +2,7 @@ import "server-only";
 
 import { Client } from "pg";
 
+import { postgresOptions } from "@/lib/azure-postgres";
 import { isSqliteUrl, usesSqlite } from "@/lib/database";
 import { env } from "@/lib/env";
 import { logServerError } from "@/lib/log";
@@ -29,7 +30,7 @@ export async function isAgentScanRunning(): Promise<boolean> {
  */
 export async function withAgentScanLock<T>(work: (signal: AbortSignal) => Promise<T>, connectionString = env.DATABASE_URL): Promise<T | null> {
   if (isSqliteUrl(connectionString)) return withProcessScanLock(work);
-  const client = new Client({ connectionString });
+  const client = new Client(postgresOptions(connectionString));
   const controller = new AbortController();
   client.on("error", () => controller.abort());
   try {

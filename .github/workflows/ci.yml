@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  # Only release branches (release/1.12.0): when one is pushed, and on each push
-  # after that. Other branches, pull requests and main aren't checked.
+  pull_request:
+    branches: [main]
   push:
     branches: ["release/**"]
   # The public repository's image.yml (publish/overlay) runs these checks on

@@ -23,6 +23,7 @@
 # misc
 .DS_Store
 *.pem
+.copilot-azure/
 
 # The website, built by site/build.sh
 /_site/
