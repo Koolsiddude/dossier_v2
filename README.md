@@ -22,7 +22,7 @@ Dossier keeps your career history in one profile and turns it into a clean resum
 
 It's for one person on a small server: one password, your data in your own PostgreSQL database (or a single SQLite file), and an AI model of your choice. That can be a local model through Ollama or LM Studio, so your profile and documents stay on your own hardware, or a hosted one (any OpenAI-compatible API, Anthropic or Mistral), which then receives what it writes from. [Privacy](https://github.com/AienTech/dossier/wiki/Privacy) says what goes where.
 
-**Get started:** [run it on your computer](#run-it-on-your-computer) in a few minutes, or [self-host it](#self-hosting) on a server. The [installation guide](https://github.com/AienTech/dossier/wiki) covers every way: Docker with or without Compose, Node.js, a plain Ubuntu server, CapRover, Coolify and Dokploy.
+**Get started:** [run this fork with Azure PostgreSQL](#run-this-fork-with-azure-database-for-postgresql), [run the upstream version locally](#run-the-upstream-version-on-your-computer), or [self-host it](#self-hosting) on a server. The [installation guide](https://github.com/AienTech/dossier/wiki) covers every way: Docker with or without Compose, Node.js, a plain Ubuntu server, CapRover, Coolify and Dokploy.
 
 **Or download the desktop app** for Windows or Linux from the [latest release](https://github.com/AienTech/dossier/releases/latest). It runs Dossier on your computer with nothing else to install, or opens a Dossier you host. See [Desktop app](https://github.com/AienTech/dossier/wiki/Desktop-app).
 
@@ -73,7 +73,26 @@ It's for one person on a small server: one password, your data in your own Postg
 
 <sub>The screenshots show the demo data: Jane Doe is made up.</sub>
 
-## Run it on your computer
+## Run this fork with Azure Database for PostgreSQL
+
+Use [compose.production.yml](compose.production.yml) from this checkout. It does not start PostgreSQL
+or migrate data from a previous local database. Back up and transfer existing data separately before switching.
+
+1. Create a database on Azure Database for PostgreSQL Flexible Server and allow the Docker host to reach it.
+   Add `citext` to the `azure.extensions` allowlist and enable it in that database. Dossier runs schema
+   migrations at startup, so its database role needs permission to create and alter schema objects.
+2. Load `dossier-outlook:1.16.0-search` locally (the default never pulls), or set `DOSSIER_IMAGE` to a
+   published image and `DOSSIER_PULL_POLICY=missing` on a host authenticated to the registry.
+3. Supply these values through the environment or an untracked `.env` file:
+   - `DATABASE_URL`: `postgresql://USER:PASSWORD@SERVER.postgres.database.azure.com:5432/dossier?sslmode=require`
+     (URL-encode credentials and substitute your database name).
+   - `DOSSIER_PASSWORD`: the hash printed by `docker run --rm -it dossier-outlook:1.16.0-search hash-password`
+     (substitute your published image if applicable).
+   - `DOSSIER_SECRET`: generate once with `openssl rand -base64 32`. Keep the existing value when moving data.
+4. Run `docker compose -f compose.production.yml up -d`. The app listens on [localhost:3000](http://localhost:3000).
+   Keep the volume mounted at `/data` for files and backups. On Azure, mount persistent storage there.
+
+## Run the upstream version on your computer
 
 All you need is [Docker Desktop](https://docs.docker.com/desktop/) on macOS or Windows, or Docker Engine with its Compose plugin on Linux, and about 2 GB of free memory. Run the commands in a terminal: macOS's Terminal, Linux, or WSL on Windows.
 
