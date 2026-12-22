@@ -20,7 +20,31 @@ case "${DATABASE_URL:-}" in
 esac
 
 cd /app/tools
-if ! node node_modules/prisma/build/index.js migrate deploy; then
+migrate() {
+  if [ "${DOSSIER_AZURE_POSTGRES:-}" = true ]; then
+    # Only the migration subprocess needs a URL containing a token. Keep the
+    # seed and server URL passwordless so new connections use fresh tokens.
+    DATABASE_URL=$(node --input-type=module -e '
+      import { azureDatabaseUrl } from "./azure-postgres.mts";
+      process.stdout.write(azureDatabaseUrl().href);
+    ') || return 1
+    export DATABASE_URL
+    node --input-type=module -e '
+      import { postgresToken } from "./azure-postgres.mts";
+      import { spawnSync } from "node:child_process";
+      const url = new URL(process.env.DATABASE_URL);
+      url.password = await postgresToken();
+      const result = spawnSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], {
+        stdio: "inherit", env: { ...process.env, DATABASE_URL: url.href },
+      });
+      if (result.error) throw result.error;
+      process.exitCode = result.status ?? 1;
+    '
+  else
+    node node_modules/prisma/build/index.js migrate deploy
+  fi
+}
+if ! migrate; then
   echo "Dossier didn't start: applying the database migrations failed (see the error above). See Troubleshooting in the wiki: https://github.com/AienTech/dossier/wiki/Troubleshooting" >&2
   exit 1
 fi

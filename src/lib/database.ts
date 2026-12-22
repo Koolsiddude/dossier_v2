@@ -3,6 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaClient as SqliteClient } from "@/generated/prisma-sqlite/client";
+import { postgresOptions } from "@/lib/azure-postgres";
 
 // Dossier keeps its data in PostgreSQL, or in an SQLite file when
 // DATABASE_URL is one ("file:/data/dossier.db"), for a single container
@@ -20,7 +21,7 @@ export const usesSqlite = (): boolean => isSqliteUrl(process.env.DATABASE_URL ??
 
 /** A client for the database at `url`. */
 export function createPrismaClient(url: string): PrismaClient {
-  if (!isSqliteUrl(url)) return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  if (!isSqliteUrl(url)) return new PrismaClient({ adapter: new PrismaPg(postgresOptions(url)) });
   return new SqliteClient({ adapter: new OneAtATime({ url }) }) as unknown as PrismaClient;
 }
 

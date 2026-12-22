@@ -1,5 +1,7 @@
 .git
 .github
+.copilot-azure
+infra
 .next
 node_modules
 src/generated
