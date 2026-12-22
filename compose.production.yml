@@ -1,38 +1,17 @@
-# Dossier with Docker Compose (see the installation guide, https://github.com/AienTech/dossier/wiki). Save this
-# file as compose.yml in a folder of its own, put POSTGRES_PASSWORD,
-# DOSSIER_PASSWORD (a hash of your password, from `docker run --rm -it
-# ghcr.io/aientech/dossier hash-password`) and DOSSIER_SECRET in a .env file
-# next to it, then:
+# Dossier with external PostgreSQL. Set DATABASE_URL, DOSSIER_PASSWORD
+# and DOSSIER_SECRET as described in the README, then run:
 #
-#   docker compose up -d
+#   docker compose -f compose.production.yml up -d
 #
 # Add COMPOSE_PROFILES=ai to .env to run Ollama for a local model as well.
 
 services:
-  db:
-    image: postgres:18-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: dossier
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: dossier
-    volumes:
-      # Postgres 18+ keeps data in a versioned subdirectory, so mount the parent.
-      - pgdata:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dossier -d dossier"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   app:
-    image: ${DOSSIER_IMAGE:-ghcr.io/aientech/dossier:latest}
+    image: ${DOSSIER_IMAGE:-dossier-outlook:1.16.0-search}
+    pull_policy: ${DOSSIER_PULL_POLICY:-never}
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://dossier:${POSTGRES_PASSWORD}@db:5432/dossier
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to your external PostgreSQL connection URL}
       DOSSIER_PASSWORD: ${DOSSIER_PASSWORD:?Set DOSSIER_PASSWORD in .env to a hash from hash-password}
       DOSSIER_SECRET: ${DOSSIER_SECRET:?Set DOSSIER_SECRET in .env}
       DOSSIER_BACKUP_RETENTION_DAYS: ${DOSSIER_BACKUP_RETENTION_DAYS:-}
@@ -73,7 +52,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # A local model, with COMPOSE_PROFILES=ai in .env: `docker compose up -d`,
+  # With COMPOSE_PROFILES=ai in .env: `docker compose -f compose.production.yml up -d`,
   # then pull one (see "Choosing an AI provider" in the wiki). Dossier reaches it at http://ollama:11434.
   ollama:
     profiles: [ai]
@@ -83,6 +62,5 @@ services:
       - ollama:/root/.ollama
 
 volumes:
-  pgdata:
   data:
   ollama:
