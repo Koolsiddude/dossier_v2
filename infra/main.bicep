@@ -31,6 +31,7 @@ param entraAdminType string = 'User'
 
 param appDbName string = 'dossier'
 param containerImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+param publishIngress bool = false
 
 @secure()
 param dossierPasswordHash string = ''
@@ -97,13 +98,12 @@ module postgres './modules/postgresql.bicep' = {
   name: 'dossierPostgreSQL'
   scope: existingResourceGroup
   params: {
-    location: location
     serverName: postgresName
     databaseName: appDbName
+    firewallRuleName: 'AllowAll_2026-12-22_16-9-20'
     entraAdminObjectId: entraAdminObjectId
     entraAdminName: entraAdminName
     entraAdminType: entraAdminType
-    tags: tags
   }
 }
 
@@ -178,6 +178,7 @@ module containerApp './modules/container-app.bicep' = {
     storageMountName: storageMountName
     appPort: 3000
     containerImage: containerImage
+    publishIngress: publishIngress
     dossierPasswordHash: dossierPasswordHash
     dossierSecret: dossierSecret
     tags: tags

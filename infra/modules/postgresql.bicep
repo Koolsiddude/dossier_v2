@@ -1,6 +1,7 @@
-param location string
 param serverName string
 param databaseName string
+param firewallRuleName string
+param manageEntraAdmin bool = false
 param entraAdminObjectId string
 param entraAdminName string
 @allowed([
@@ -9,30 +10,12 @@ param entraAdminName string
   'ServicePrincipal'
 ])
 param entraAdminType string = 'User'
-param tags object
 
-resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2026-10-01' = {
+resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2026-10-01' existing = {
   name: serverName
-  location: location
-  tags: tags
-  sku: {
-    name: 'Standard_B1ms'
-    tier: 'Burstable'
-  }
-  properties: {
-    version: '18'
-    authConfig: {
-      activeDirectoryAuth: 'Enabled'
-      passwordAuth: 'Disabled'
-      tenantId: tenant().tenantId
-    }
-    storage: {
-      storageSizeGB: 32
-    }
-  }
 }
 
-resource postgresAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2026-10-01' = {
+resource postgresAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2026-10-01' = if (manageEntraAdmin) {
   parent: postgres
   name: entraAdminObjectId
   properties: {
@@ -44,7 +27,7 @@ resource postgresAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators
 
 resource postgresFirewall 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2026-10-01' = {
   parent: postgres
-  name: 'AllowAllAzureServicesAndResourcesWithinAzureIps'
+  name: firewallRuleName
   properties: {
     startIpAddress: '0.0.0.0'
     endIpAddress: '0.0.0.0'
@@ -56,7 +39,7 @@ resource postgresExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configura
   name: 'azure.extensions'
   properties: {
     source: 'user-override'
-    value: 'uuid-ossp,pgcrypto,pg_trgm,citext'
+    value: 'citext'
   }
 }
 

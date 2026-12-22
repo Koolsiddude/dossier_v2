@@ -5,22 +5,60 @@ export async function register() {
     const { checkEnvOnStartup } = await import("@/lib/env");
     checkEnvOnStartup();
 
+    if (process.env.DOSSIER_BLUE_GREEN !== "true") return startServices(true);
+
+    const { Client } = await import("pg");
+    const { postgresOptions } = await import("@/lib/azure-postgres");
+    const owner = new Client({ ...postgresOptions(""), keepAlive: true });
+    const lock = [621746004];
+    const stop = () => {
+      console.error("Lost the Dossier background worker session");
+      process.exit(1);
+    };
+    owner.on("error", stop);
+    owner.on("end", stop);
+    await owner.connect();
+    const result = await owner.query<{ acquired: boolean }>(
+      "SELECT pg_try_advisory_lock($1::bigint) AS acquired",
+      lock,
+    );
+    if (result.rows[0].acquired) return startServices(true);
+
+    void owner
+      .query("SELECT pg_advisory_lock($1::bigint)", lock)
+      .then(() => startServices(false))
+      .catch(stop);
+  }
+}
+
+async function startServices(recoverJobs: boolean) {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
     const { logServerError } = await import("@/lib/log");
 
     // A restart lifts a block on sign-ins from new browsers (#334).
     const { liftBlockOnEveryone } = await import("@/lib/auth/login-throttle");
     const { prisma } = await import("@/lib/prisma");
-    await liftBlockOnEveryone(prisma).catch((error: unknown) => logServerError("startup", error));
+    await liftBlockOnEveryone(prisma).catch((error: unknown) =>
+      logServerError("startup", error),
+    );
 
     // AI jobs left running by the previous process can't finish (E6-7).
     const { recoverInterruptedJobs } = await import("@/lib/jobs/runner");
-    await recoverInterruptedJobs().catch((error: unknown) => logServerError("startup", error));
+    if (recoverJobs)
+      await recoverInterruptedJobs().catch((error: unknown) =>
+        logServerError("startup", error),
+      );
 
     // Applications sent before 1.12 keep what they show now (#299).
-    const { freezeSentApplications, keepSentLinksAsAddresses } = await import("@/lib/frozen-copy");
-    await freezeSentApplications().catch((error: unknown) => logServerError("startup", error));
+    const { freezeSentApplications, keepSentLinksAsAddresses } =
+      await import("@/lib/frozen-copy");
+    await freezeSentApplications().catch((error: unknown) =>
+      logServerError("startup", error),
+    );
     // Resumes sent before 1.16 keep showing their links as addresses (E36-2).
-    await keepSentLinksAsAddresses().catch((error: unknown) => logServerError("startup", error));
+    await keepSentLinksAsAddresses().catch((error: unknown) =>
+      logServerError("startup", error),
+    );
 
     // Finished jobs, with what they were given and wrote, are deleted after a while.
     const { startJobSweep } = await import("@/lib/jobs/retention");
@@ -39,10 +77,12 @@ export async function register() {
     startAgentSchedule();
 
     // Notifications' deliveries that are due, every minute (E26-1).
-    const { startNotificationSchedule } = await import("@/lib/notifications/notify");
+    const { startNotificationSchedule } =
+      await import("@/lib/notifications/notify");
     startNotificationSchedule();
     // And the daily check at 18:00 in the user's zone: interview tomorrow, follow-ups due, a new version (E26-7).
-    const { startDailyNotificationCheck } = await import("@/lib/notifications/daily");
+    const { startDailyNotificationCheck } =
+      await import("@/lib/notifications/daily");
     startDailyNotificationCheck();
 
     // Startups' daily refresh, once it was refreshed by hand and while the screen is in use (#222).
@@ -51,28 +91,42 @@ export async function register() {
 
     // DOSSIER_JOBS_SOURCE=arbeitsagentur: the log says what that choice means (#223).
     // And, once, the job search settings from before E22-3 move into the portals' shape.
-    const { arbeitsagenturStartupNotice, loadJobSearchConfig, moveJobSettings } = await import("@/lib/job-search/config");
+    const {
+      arbeitsagenturStartupNotice,
+      loadJobSearchConfig,
+      moveJobSettings,
+    } = await import("@/lib/job-search/config");
     try {
       // The portals the user added, known from the start (E23-3).
       const { loadInstalledPortals } = await import("@/lib/portals/installed");
       await loadInstalledPortals();
-      if (await moveJobSettings()) console.log("Job search: moved the saved source and keys into Settings → Job search's portals.");
+      if (await moveJobSettings())
+        console.log(
+          "Job search: moved the saved source and keys into Settings → Job search's portals.",
+        );
       // And what past searches kept as JSON, into the positions library (E22-5).
       const { fillMatchKeys, movePastSearches } = await import("@/lib/library");
       const moved = await movePastSearches();
       // And postings from before E22-6 get the company key a new one is compared by.
       await fillMatchKeys();
       // Agent candidates kept before coverage get theirs (E32-2).
-      const { fillCandidateCoverage } = await import("@/lib/agent/fill-coverage");
+      const { fillCandidateCoverage } =
+        await import("@/lib/agent/fill-coverage");
       await fillCandidateCoverage();
       // And what the job agent found before E22-8 joins them, once.
       const { moveAgentFinds } = await import("@/lib/agent/move-in");
       const agentFinds = await moveAgentFinds();
-      if (agentFinds > 0) console.log(`Job agent: moved ${agentFinds} postings it found into Positions.`);
+      if (agentFinds > 0)
+        console.log(
+          `Job agent: moved ${agentFinds} postings it found into Positions.`,
+        );
       // Then, every hour, untouched postings move to the Archive (E22-7).
       const { startArchiveSchedule } = await import("@/lib/archive");
       startArchiveSchedule();
-      if (moved > 0) console.log(`Job search: moved ${moved} past searches' postings into Positions.`);
+      if (moved > 0)
+        console.log(
+          `Job search: moved ${moved} past searches' postings into Positions.`,
+        );
       const notice = arbeitsagenturStartupNotice(await loadJobSearchConfig());
       if (notice) console.log(notice);
     } catch (error) {
@@ -82,7 +136,8 @@ export async function register() {
     // DOSSIER_TELEMETRY, when set, is the usage ping's answer on record (#172).
     // Then the log says what the ping sends while it's on, or how to answer
     // while nobody has.
-    const { recordEnvChoice, usagePingNotice } = await import("@/lib/usage-ping");
+    const { recordEnvChoice, usagePingNotice } =
+      await import("@/lib/usage-ping");
     const { loadSettings } = await import("@/lib/settings-data");
     try {
       await recordEnvChoice();

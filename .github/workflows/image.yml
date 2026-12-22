@@ -14,20 +14,26 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      promote:
+        description: Smoke-test and promote the staged main image to production
+        type: boolean
+        default: false
+      digest:
+        description: Approved sha256 digest from the staging run (required for promotion)
+        type: string
 
 permissions:
   contents: read
 
-# A newer publish stops the run it replaces. ci.yml's own group, ci-<ref>, is a
-# different one, so the two don't wait for each other.
 concurrency:
   group: image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   checks:
     name: Checks
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.promote
     uses: ./.github/workflows/ci.yml
 
   build:
@@ -91,6 +97,34 @@ jobs:
               if (pdf.subarray(0, 5).toString() !== "%PDF-") throw new Error("That is not a PDF.");
               console.log(`A PDF of ${pdf.length} bytes on ${process.arch}.`);
             })().catch((error) => { console.error(error); process.exit(1); });'
+
+      - name: Smoke-test the production server against disposable PostgreSQL
+        if: matrix.arch == 'amd64'
+        env:
+          BUILT: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          db=$(docker run --rm -d --network none --tmpfs /var/lib/postgresql \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=dossier postgres:18-alpine)
+          trap 'docker rm -f "${server:-}" "$db" >/dev/null 2>&1 || true' EXIT
+          timeout 60 docker exec "$db" sh -c 'until pg_isready -h 127.0.0.1 -U postgres -d dossier; do sleep 1; done'
+          DOSSIER_PASSWORD=$(openssl rand -hex 32 | docker run --rm --network none -i "$BUILT" hash-password)
+          DOSSIER_SECRET=$(openssl rand -hex 32)
+          export DOSSIER_PASSWORD DOSSIER_SECRET
+          server=$(docker run -d --network "container:$db" -e DOSSIER_PASSWORD -e DOSSIER_SECRET \
+            -e DATABASE_URL=postgresql://postgres@127.0.0.1:5432/dossier "$BUILT")
+          timeout 150 docker exec "$server" node -e '
+            const { setTimeout: delay } = require("node:timers/promises");
+            (async () => {
+              for (let attempt = 0; attempt < 60; attempt++) {
+                const response = await fetch("http://127.0.0.1:3000/api/health", { signal: AbortSignal.timeout(5000) }).catch(() => null);
+                const body = response?.ok && await response.json();
+                if (body?.status === "ok" && body.db === "ok") return;
+                await delay(2000);
+              }
+              throw new Error("Image did not pass the database health check");
+            })();'
 
       - name: Keep the digest
         run: |
@@ -164,7 +198,7 @@ jobs:
           done
 
   deploy:
-    name: Deploy production
+    name: Stage verified image in Azure
     needs: image
     if: github.repository == 'Koolsiddude/dossier_v2' && github.ref == 'refs/heads/main'
     environment: production
@@ -197,7 +231,7 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Promote the tested image and verify the new revision
+      - name: Stage the tested image without changing traffic
         shell: bash
         env:
           DIGEST: ${{ needs.image.outputs.amd64 }}
@@ -208,23 +242,37 @@ jobs:
           docker pull --platform linux/amd64 "$source_image"
           az acr login --name "$ACR"
           docker tag "$source_image" "$target:$GITHUB_SHA"
-          docker push "$target:$GITHUB_SHA"
+          docker push --platform linux/amd64 "$target:$GITHUB_SHA"
           digest=$(az acr repository show -n "$ACR" --image "dossier:$GITHUB_SHA" --query digest -o tsv)
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          app=(--name "$APP" --resource-group "$RG")
-          revision=$(az containerapp update "${app[@]}" --image "$target@$digest" --query properties.latestRevisionName -o tsv)
-          test -n "$revision"
-          for attempt in {1..60}; do
-            state=$(az containerapp show "${app[@]}" --query properties -o json)
-            if jq -e --arg rev "$revision" --arg image "$target@$digest" \
-              '.latestReadyRevisionName == $rev and .latestRevisionName == $rev and .template.containers[0].image == $image' \
-              <<< "$state" > /dev/null; then
-              host=$(jq -er '.configuration.ingress.fqdn' <<< "$state")
-              curl --fail --silent --show-error --max-time 15 "https://$host/api/health" |
-                jq -e '.status == "ok" and .db == "ok"' && exit 0
-            fi
-            echo "Waiting for $revision ($attempt/60)"
-            sleep 10
-          done
-          echo "::error::Deployment did not become healthy: $revision"
-          exit 1
+          docker pull --platform linux/amd64 "$target@$digest"
+          test "$(docker image inspect "$source_image" --format '{{.Id}}')" = "$(docker image inspect "$target@$digest" --format '{{.Id}}')"
+          printf 'Staged %s@%s for %s. No traffic changed.\n' "$target" "$digest" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: Blue-green production rollout
+    if: inputs.promote && github.repository == 'Koolsiddude/dossier_v2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify candidate, switch traffic and check production
+        env:
+          DIGEST: ${{ inputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+          ACR: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+          APP: ${{ vars.AZURE_CONTAINER_APP }}
+          RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: bash .github/scripts/rollout.sh

@@ -11,6 +11,7 @@ param databaseName string
 param storageMountName string
 param appPort int = 3000
 param containerImage string
+param publishIngress bool = false
 @secure()
 param dossierPasswordHash string = ''
 @secure()
@@ -19,6 +20,7 @@ param tags object
 
 var placeholderImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 var isPlaceholder = containerImage == placeholderImage
+var revisionSuffix = isPlaceholder ? 'bootstrap' : 'first-${take(last(split(containerImage, ':')), 12)}'
 var postgresHost = '${postgresServerName}.postgres.database.azure.com'
 var publicUrl = 'https://${appName}.${environmentDefaultDomain}'
 
@@ -40,11 +42,17 @@ resource app 'Microsoft.App/containerApps@2026-07-01' = {
     managedEnvironmentId: environment.id
     workloadProfileName: 'Consumption'
     configuration: {
-      activeRevisionsMode: 'Single'
+      activeRevisionsMode: 'Multiple'
       ingress: {
-        external: !isPlaceholder
+        external: publishIngress && !isPlaceholder
         targetPort: isPlaceholder ? 80 : appPort
         allowInsecure: false
+        traffic: [
+          {
+            revisionName: '${appName}--${revisionSuffix}'
+            weight: 100
+          }
+        ]
       }
       registries: isPlaceholder ? [] : [
         {
@@ -64,6 +72,7 @@ resource app 'Microsoft.App/containerApps@2026-07-01' = {
       ]
     }
     template: {
+      revisionSuffix: revisionSuffix
       containers: [
         {
           name: 'dossier'
@@ -133,6 +142,10 @@ resource app 'Microsoft.App/containerApps@2026-07-01' = {
               }
             ],
             isPlaceholder ? [] : [
+              {
+                name: 'DOSSIER_BLUE_GREEN'
+                value: 'true'
+              }
               {
                 name: 'DOSSIER_PASSWORD'
                 secretRef: 'dossier-password'

@@ -6,7 +6,7 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_role');
 
 SELECT EXISTS (
   SELECT FROM pgaadauth_list_principals(false)
-  WHERE rolename = :'app_role' AND lower(objectid::text) = lower(:'app_oid')
+  WHERE rolname = :'app_role' AND lower(objectid::text) = lower(:'app_oid')
 ) AS correct_identity \gset
 \if :correct_identity
   GRANT CONNECT ON DATABASE dossier TO :"app_role";
