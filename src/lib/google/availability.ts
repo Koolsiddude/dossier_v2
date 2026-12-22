@@ -6,7 +6,10 @@ import { loadSettings } from "@/lib/settings-data";
 import { lastKnownTimeZone } from "@/lib/time-zone";
 
 import { googleConnection } from "./account";
-import { busyTimes, createEvent, deleteEvent, getEvent, moveEvent } from "./calendar";
+import { busyTimes } from "./calendar";
+import * as google from "./calendar";
+import { calendarOf } from "@/lib/outlook/account";
+import * as outlook from "@/lib/outlook/calendar";
 import { GoogleError } from "./errors";
 import { freeSlots, type Interval, type WorkingHours } from "./slots";
 
@@ -54,6 +57,7 @@ export type CalendarSync = { inCalendar: boolean; eventLink: string | null };
 /** Whether Dossier keeps interviews in the calendar: connected, allowed, and switched on in Settings → Google. */
 export async function calendarInUse(): Promise<{ calendarId: string } | null> {
   const [connection, settings] = await Promise.all([googleConnection(), loadSettings()]);
+  if (settings.outlookAccountEnc) return { calendarId: calendarOf(settings.outlookAccountEnc) };
   if (connection.status !== "connected" || !connection.canUseCalendar || !settings.calendarEvents) return null;
   return { calendarId: settings.calendarId };
 }
@@ -82,7 +86,12 @@ export async function syncInterviewToCalendar(applicationId: string): Promise<Ca
   });
   if (!application) return { inCalendar: false, eventLink: null };
   const { calendarId } = inUse;
+  const microsoft = calendarId.startsWith("outlook:");
+  const { getEvent, createEvent, moveEvent, deleteEvent } = microsoft ? outlook : google;
   const linked = application.interviewEventId && application.interviewCalendarId ? { eventId: application.interviewEventId, calendarId: application.interviewCalendarId } : null;
+  if (linked && linked.calendarId !== calendarId && (microsoft || linked.calendarId.startsWith("outlook:"))) {
+    throw new GoogleError("unavailable", "This interview belongs to another calendar. Reconnect that calendar to update it.");
+  }
   const forget = () => prisma.application.updateMany({ where: { id: applicationId }, data: { interviewEventId: null, interviewCalendarId: null } });
 
   if (!application.nextInterviewAt) {
@@ -122,7 +131,10 @@ export async function syncInterviewToCalendar(applicationId: string): Promise<Ca
  * For all linked applications, or the one given. Returns how many changed.
  */
 export async function pullInterviewEvents({ applicationId, signal }: { applicationId?: string; signal?: AbortSignal } = {}): Promise<number> {
-  if (!(await calendarInUse())) return 0;
+  const active = await calendarInUse();
+  if (!active) return 0;
+  const microsoft = active.calendarId.startsWith("outlook:");
+  const { getEvent } = microsoft ? outlook : google;
   const linked = await prisma.application.findMany({
     where: { ...(applicationId ? { id: applicationId } : {}), interviewEventId: { not: null }, interviewCalendarId: { not: null } },
     select: { id: true, nextInterviewAt: true, interviewEventId: true, interviewCalendarId: true },
@@ -130,9 +142,12 @@ export async function pullInterviewEvents({ applicationId, signal }: { applicati
   let changed = 0;
   for (const application of linked) {
     if (signal?.aborted) break;
+    if (microsoft ? application.interviewCalendarId !== active.calendarId : application.interviewCalendarId?.startsWith("outlook:")) continue;
     const event = await getEvent(application.interviewCalendarId!, application.interviewEventId!, signal);
+    const where = { id: application.id, interviewEventId: application.interviewEventId, nextInterviewAt: application.nextInterviewAt };
     if (!event) {
-      await prisma.application.updateMany({ where: { id: application.id }, data: { nextInterviewAt: null, interviewEventId: null, interviewCalendarId: null } });
+      const result = await prisma.application.updateMany({ where, data: { nextInterviewAt: null, interviewEventId: null, interviewCalendarId: null } });
+      if (!result.count) continue;
       await setUpcomingInterview(application.id, null);
       changed++;
     } else if (event.start) {
@@ -143,7 +158,8 @@ export async function pullInterviewEvents({ applicationId, signal }: { applicati
         people: event.people.join("\n"),
       };
       if (event.start.getTime() !== application.nextInterviewAt?.getTime()) {
-        await prisma.application.updateMany({ where: { id: application.id }, data: { nextInterviewAt: event.start } });
+        const result = await prisma.application.updateMany({ where, data: { nextInterviewAt: event.start } });
+        if (!result.count) continue;
         changed++;
       }
       await setUpcomingInterview(application.id, event.start, details);

@@ -291,6 +291,8 @@ const settingsSchema = z.object({
   googleClientId: z.string().nullable().catch(null),
   /** Encrypted like the API keys (GOOGLE_CLIENT_SECRET); never sent to the client. */
   googleClientSecretEnc: z.string().nullable().catch(null),
+  outlookClientEnc: z.string().nullable().catch(null),
+  outlookAccountEnc: z.string().nullable().catch(null),
   /** Read replies from Gmail. */
   gmailRead: flag(true),
   /** Which mail the inbox check reads: only threads Dossier knows and company domains, or every new mail. */

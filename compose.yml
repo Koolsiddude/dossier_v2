@@ -27,6 +27,8 @@ services:
     environment:
       # Overrides the localhost URL in .env, which is meant for tools run on the host.
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-dossier}
+      DOSSIER_TELEMETRY: ${DOSSIER_TELEMETRY:-off}
+      DOSSIER_PROJECT_CHECKS: ${DOSSIER_PROJECT_CHECKS:-off}
     ports:
       - "3000:3000"
     volumes:

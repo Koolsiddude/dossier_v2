@@ -172,7 +172,7 @@ export function CalendarCard({
                       <span className={cn("break-words", item.kind === "interview" && "font-medium")}>{item.title}</span>{" "}
                       <span className="text-meta text-muted tabular-nums">
                         {itemTime(item, timeZone)}
-                        {item.external && " · Google Calendar"}
+                        {item.external && (source.status === "outlook" ? " · Outlook Calendar" : " · Google Calendar")}
                       </span>
                     </span>
                   </ItemLink>
@@ -200,7 +200,8 @@ function agendaDay(day: Day, today: Day) {
 
 /** Why only interviews show, when Google Calendar isn't there. */
 function SourceNotice({ source }: { source: CalendarSource }) {
-  if (source.status === "google") return null;
+  if (source.status === "google" || source.status === "outlook") return null;
+  if (source.status === "failed" && source.outlook) return <p>Outlook Calendar didn&apos;t load: {source.message}</p>;
   const text =
     source.status === "failed"
       ? `Your Google Calendar didn't load: ${source.message}`
@@ -216,6 +217,8 @@ function SourceNotice({ source }: { source: CalendarSource }) {
           <Link href="/settings?section=google" className="inline-flex min-h-6 items-center font-medium text-ink underline underline-offset-2">
             Settings → Google
           </Link>
+          {" or "}
+          <Link href="/settings?section=outlook" className="underline">Settings → Outlook Calendar</Link>
         </>
       )}
     </p>

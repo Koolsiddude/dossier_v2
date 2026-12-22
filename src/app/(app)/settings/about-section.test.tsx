@@ -66,6 +66,16 @@ describe("About (E10-9)", () => {
     expect(screen.getByRole("switch", { name: "Send the daily usage ping" })).toHaveAccessibleDescription("Development servers never send it.");
   });
 
+  it("locks the daily switch but keeps manual checks when the server disables project checks", async () => {
+    render(<AboutSection facts={facts} usagePing={ping} updates={{ daily: null, available: null }} />);
+    const toggle = screen.getByRole("switch", { name: "Check for updates daily" });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    vi.mocked(checkUpdates).mockResolvedValueOnce({ ok: true, data: { status: "latest" } });
+    await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(checkUpdates).toHaveBeenCalledOnce();
+  });
+
   it("checks for updates daily unless switched off", async () => {
     const user = userEvent.setup();
     render(<AboutSection facts={facts} usagePing={ping} updates={updates} />);

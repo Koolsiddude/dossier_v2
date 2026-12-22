@@ -138,7 +138,7 @@ function NextRound({ applicationId, round, timeZone, inCalendar }: { application
         <RoundForm applicationId={applicationId} round={round} onDone={() => setEditing(false)} />
       ) : (
         <p className="text-[12.5px] text-muted">
-          {inCalendar && "In Google Calendar · "}
+          {inCalendar && "In calendar · "}
           <button type="button" className="text-link underline-offset-2 hover:underline" onClick={() => setEditing(true)}>
             Edit details
           </button>

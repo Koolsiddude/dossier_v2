@@ -12,6 +12,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # Development image: dependencies are baked in, source is bind-mounted by compose.yml.
 FROM base AS dev
+ENV DOSSIER_TELEMETRY=off DOSSIER_PROJECT_CHECKS=off
 RUN chown node:node /app
 USER node
 COPY --chown=node:node package.json yarn.lock .yarnrc.yml ./
@@ -65,6 +66,8 @@ RUN node_modules/.bin/esbuild scripts/hash-password.ts --bundle --platform=node 
 
 FROM base AS production
 ENV NODE_ENV=production \
+    DOSSIER_TELEMETRY=off \
+    DOSSIER_PROJECT_CHECKS=off \
     NEXT_TELEMETRY_DISABLED=1 \
     CHECKPOINT_DISABLE=1 \
     PORT=3000 \

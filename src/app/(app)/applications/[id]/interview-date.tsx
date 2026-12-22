@@ -122,7 +122,7 @@ export function InterviewForm({
       {calendar && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={inCalendar} onChange={(event) => setInCalendar(event.target.checked)} className="size-4 accent-primary" />
-          Add to Google Calendar
+          Add to connected calendar
         </label>
       )}
       <div className="flex items-center gap-2">

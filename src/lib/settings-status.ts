@@ -62,6 +62,7 @@ export type StatusInputs = {
   google: { status: "not-configured" | "disconnected" | "connected"; email: string | null; canRead: boolean; canUseCalendar: boolean; lastSync: string | null; problem: string | null };
   notifications: { channels: readonly { name: string; summary: string; paused: boolean }[]; lastSent: string | null };
   connector: { on: boolean };
+  outlook?: boolean;
   data: { nightly: boolean; retentionDays: number; lastBackup: Date | null; lastBackupWords: string | null; problem: string | null };
   about: { version: string; update: string | null; database: string; applications: number };
 };
@@ -205,6 +206,7 @@ export function settingsStatus(inputs: StatusInputs) {
     jobs: jobsStatus(inputs, now),
     agent: agentStatus(inputs, now),
     google: googleStatus(inputs),
+    outlook: inputs.outlook ? on("Outlook Calendar", "Interview sync enabled") : off("Personal calendar", "Not connected"),
     notifications: notificationsStatus(inputs),
     connector: inputs.connector.on ? on("Use Dossier from Claude and other MCP apps", "On") : off("Use Dossier from Claude and other MCP apps", "Off"),
     data: dataStatus(inputs, now),

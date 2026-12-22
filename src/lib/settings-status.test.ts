@@ -17,6 +17,7 @@ const healthy: StatusInputs = {
   jobs: { portals: [{ id: "JSEARCH", name: "JSearch", on: true, setupProblem: null }, { id: "ADZUNA", name: "Adzuna", on: true, setupProblem: null }, { id: "FREEHIRE", name: "FreeHire", on: false, setupProblem: null }], runs: [] },
   agent: { enabled: true, searches: 3, hour: 7, maxDrafts: 2, nextRun: "tomorrow, 07:00", lastRun: { at: daysAgo(1), failed: false, message: "Found 4." }, setupProblem: null },
   google: { status: "connected", email: "jane@example.com", canRead: true, canUseCalendar: true, lastSync: "today at 09:56", problem: null },
+  outlook: true,
   notifications: { channels: [{ name: "Email", summary: "jane@example.com", paused: false }], lastSent: "Draft ready, 17 Nov, 07:06" },
   connector: { on: false },
   data: { nightly: true, retentionDays: 14, lastBackup: daysAgo(0.3), lastBackupWords: "today at 02:00", problem: null },
@@ -47,7 +48,7 @@ describe("settingsStatus (E34-1)", () => {
   it("is all on when everything works, with a state, a meta and a note for each", () => {
     const status = settingsStatus(healthy);
     expect(Object.fromEntries(Object.entries(status).map(([id, section]) => [id, section.tone]))).toEqual({
-      ai: "on", documents: "on", prompts: "on", scoring: "on", jobs: "on", agent: "on", google: "on", notifications: "on", connector: "off", data: "on", about: "on",
+      ai: "on", documents: "on", prompts: "on", scoring: "on", jobs: "on", agent: "on", google: "on", outlook: "on", notifications: "on", connector: "off", data: "on", about: "on",
     });
     expect(status.ai).toMatchObject({ state: "Anthropic · claude-sonnet-5-5 · tested 1.4 s", meta: "Your profile leaves the server when it writes", note: "Anthropic · claude-sonnet-5-5" });
     expect(status.documents.state).toBe("A4 · English · warm tone");

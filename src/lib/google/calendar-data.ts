@@ -3,6 +3,8 @@ import "server-only";
 import { addDays, startOfDay, type CalendarItem, type Day } from "@/lib/calendar-view";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
+import { calendarOf } from "@/lib/outlook/account";
+import * as outlook from "@/lib/outlook/calendar";
 
 import { googleConnection } from "./account";
 import { pullInterviewEvents, workingHours } from "./availability";
@@ -16,9 +18,10 @@ import { GoogleError } from "./errors";
 
 export type CalendarSource =
   | { status: "google" }
+  | { status: "outlook" }
   | { status: "not-connected" }
   | { status: "no-permission" }
-  | { status: "failed"; message: string };
+  | { status: "failed"; message: string; outlook?: boolean };
 
 export type CalendarData = {
   items: CalendarItem[];
@@ -37,7 +40,16 @@ export async function loadCalendar(days: readonly Day[]): Promise<CalendarData> 
 
   let source: CalendarSource;
   let events: CalendarEvent[] = [];
-  if (connection.status !== "connected") source = { status: "not-connected" };
+  if (settings.outlookAccountEnc) {
+    try {
+      const id = calendarOf(settings.outlookAccountEnc);
+      await pullInterviewEvents({ signal: AbortSignal.timeout(10_000) });
+      events = await outlook.listEvents(id, from, to, AbortSignal.timeout(10_000));
+      source = { status: "outlook" };
+    } catch (error) {
+      source = { status: "failed", outlook: true, message: error instanceof GoogleError ? error.message : "Check your Outlook connection in Settings." };
+    }
+  } else if (connection.status !== "connected") source = { status: "not-connected" };
   else if (!connection.canUseCalendar) source = { status: "no-permission" };
   else {
     try {

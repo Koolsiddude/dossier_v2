@@ -270,12 +270,13 @@ async function scheduledCheck(): Promise<void> {
   if (globalForSync.inboxRunning) return;
   const [connection, settings] = await Promise.all([googleConnection(), loadSettings()]);
   // Not while Google refuses the saved access: each check would only fail again (#136).
-  if (connection.status !== "connected" || connection.signInProblem) return;
+  const googleReady = connection.status === "connected" && !connection.signInProblem;
+  if (!googleReady && !settings.outlookAccountEnc) return;
   globalForSync.inboxRunning = true;
   try {
     // Interviews moved or deleted in Google Calendar, whether or not mail is read.
     await pullInterviewEvents().catch((error) => logServerError("calendar check", error));
-    if (connection.canRead && settings.gmailRead) await syncInbox({ notify: true });
+    if (googleReady && connection.canRead && settings.gmailRead) await syncInbox({ notify: true });
   } finally {
     globalForSync.inboxRunning = false;
   }

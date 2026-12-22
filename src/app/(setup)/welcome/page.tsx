@@ -155,7 +155,7 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
         lead="Positions and the job agent search the portals you pick for postings that fit you. You can also paste any posting you find yourself."
       >
         {/* Named here: the browser's ICU can name a few countries differently from the server's. */}
-        <JobsStep initial={view} countries={COUNTRIES} country={countryCodeFor(country)} catalog={catalog.readAt ? catalog.portals : null} />
+        <JobsStep initial={view} countries={COUNTRIES} country={countryCodeFor(country)} catalog={catalog.readAt || catalog.refreshDisabled ? catalog.portals : null} />
       </SetupFrame>
     );
   }

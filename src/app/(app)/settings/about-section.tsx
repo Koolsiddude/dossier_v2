@@ -19,8 +19,8 @@ export type AboutFacts = { label: string; value: string }[];
 
 /** The update check as the server sees it. */
 export type UpdatesView = {
-  /** "Check for updates daily". */
-  daily: boolean;
+  /** "Check for updates daily", or null when disabled by the server. */
+  daily: boolean | null;
   /** A newer release than this one, if a check has found one. */
   available: Release | null;
 };
@@ -48,7 +48,7 @@ const LINK = "font-medium text-ink underline underline-offset-2";
  */
 export function AboutSection({ facts, usagePing, updates }: { facts: AboutFacts; usagePing: UsagePingView; updates: UpdatesView }) {
   const [check, setCheck] = useState<Check>(updates.available ? { status: "newer", ...updates.available } : { status: "idle" });
-  const [daily, setDaily] = useState(updates.daily);
+  const [daily, setDaily] = useState(updates.daily ?? false);
   const [pinging, setPinging] = useState(usagePing.choice === "on");
   const [answered, setAnswered] = useState(usagePing.choice !== null);
   const track = useTrackSave();
@@ -128,11 +128,14 @@ export function AboutSection({ facts, usagePing, updates }: { facts: AboutFacts;
         <Toggle
           label="Check for updates daily"
           description={
-            daily
-              ? "Once on each day Dossier is used, the server asks GitHub for the latest release, and the sidebar says when a newer one is out."
-              : "Off. Dossier only checks when you press Check for updates."
+            updates.daily === null
+              ? "Disabled by DOSSIER_PROJECT_CHECKS=off on the server. You can still check manually."
+              : daily
+                ? "Once on each day Dossier is used, the server asks GitHub for the latest release, and the sidebar says when a newer one is out."
+                : "Off. Dossier only checks when you press Check for updates."
           }
-          checked={daily}
+          checked={updates.daily !== null && daily}
+          disabled={updates.daily === null}
           onCheckedChange={switchDaily}
         />
       </Card>

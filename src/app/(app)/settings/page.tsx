@@ -42,6 +42,8 @@ import { DocumentsSection } from "./documents-section";
 import { PromptsSection } from "./prompts-section";
 import { GoogleSection } from "./google-section";
 import { GoogleNotice } from "./google-notice";
+import { OutlookSection } from "./outlook-section";
+import { callback, mailEnabled } from "@/lib/outlook/account";
 import { JobSearchSection } from "./job-search-section";
 import { ScoringSection } from "./scoring-section";
 import { AboutSection, type AboutFacts, type UsagePingView } from "./about-section";
@@ -106,6 +108,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         />
       ) : section === "notifications" ? (
         <NotificationsSection initial={{ channels: await listChannels(), log: await listDeliveries() }} />
+      ) : section === "outlook" ? (
+        <OutlookSection
+          connected={Boolean(settings.outlookAccountEnc)}
+          mail={mailEnabled(settings.outlookAccountEnc)}
+          configured={Boolean(settings.outlookClientEnc)}
+          redirect={(await requestOrigin()) + callback}
+          result={typeof params.result === "string" ? params.result : undefined}
+        />
       ) : section === "google" ? (
         <>
           <GoogleNotice outcome={typeof params.google === "string" ? params.google : null} />
@@ -174,7 +184,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         <AboutSection
           facts={await aboutFacts()}
           usagePing={await usagePingView()}
-          updates={{ daily: settings.updateCheck, available: availableUpdate(settings) }}
+          updates={{ daily: env.DOSSIER_PROJECT_CHECKS === "off" ? null : settings.updateCheck, available: availableUpdate(settings) }}
         />
       )}
     </SettingsScreen>

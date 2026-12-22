@@ -45,7 +45,7 @@ export function checkDue(feed: AnnouncementFeed | null, now: Date, development =
 
 /** Production servers ask; development servers only when pointed at a backend, and tests never do. */
 export function checkRuns(): boolean {
-  return process.env.NODE_ENV === "production" || env.DOSSIER_API_URL !== undefined;
+  return env.DOSSIER_PROJECT_CHECKS !== "off" && (process.env.NODE_ENV === "production" || env.DOSSIER_API_URL !== undefined);
 }
 
 type Answer =
@@ -89,6 +89,7 @@ type CheckOptions = { now?: Date; fetchImpl?: typeof fetch; current?: string; ba
  * saved before asking, so one that fails isn't tried again on every page.
  */
 export async function checkAnnouncements({ now = new Date(), fetchImpl = fetch, current = appVersion, base }: CheckOptions = {}): Promise<"checked" | "skipped" | "failed"> {
+  if (env.DOSSIER_PROJECT_CHECKS === "off") return "skipped";
   // Set before anything async, so pages loading together don't ask twice.
   if (globalForCheck.announcementCheckRunning) return "skipped";
   globalForCheck.announcementCheckRunning = true;

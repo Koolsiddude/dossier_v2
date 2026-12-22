@@ -194,7 +194,7 @@ describe("the board (E9-2)", () => {
       const user = userEvent.setup();
       open({ calendar: true });
       const dialog = await toInterview(user);
-      const box = within(dialog).getByRole("checkbox", { name: "Add to Google Calendar" });
+      const box = within(dialog).getByRole("checkbox", { name: "Add to connected calendar" });
       expect(box).toBeChecked();
       await user.click(box);
       fireEvent.change(within(dialog).getByLabelText("Date and time"), { target: { value: "2026-11-19T14:00" } });

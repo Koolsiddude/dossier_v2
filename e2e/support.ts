@@ -52,9 +52,11 @@ export function appEnv(): Record<string, string> {
     // only used once a spec enters an OAuth client in Settings → Google.
     DOSSIER_GOOGLE_TEST_BASE_URL: `http://localhost:${FAKE_GOOGLE_PORT}`,
     // A production server, so it would ask GitHub for the latest release daily.
+    DOSSIER_PROJECT_CHECKS: "on",
     DOSSIER_UPDATES_TEST_BASE_URL: `http://localhost:${FAKE_JOBS_PORT}/github`,
     // A production server asks whether to send the usage ping (#172); resetData
     // answers no, and a yes sends it to the fake job sources, never the project.
+    DOSSIER_TELEMETRY: "",
     DOSSIER_USAGE_PING_TEST_URL: `http://localhost:${FAKE_JOBS_PORT}/ping`,
     // Jev is the fake job sources' too, once a spec chooses it in Settings → Scoring (#274).
     DOSSIER_TYPESAFE_TEST_BASE_URL: `http://localhost:${FAKE_JOBS_PORT}/typesafe`,

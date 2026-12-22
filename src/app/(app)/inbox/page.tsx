@@ -7,6 +7,7 @@ import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
 
 import { InboxScreen } from "./inbox-screen";
+import { OutlookInbox } from "./outlook-inbox";
 
 export const metadata: Metadata = { title: "Inbox" };
 
@@ -14,13 +15,21 @@ export const metadata: Metadata = { title: "Inbox" };
  * Employers' replies from Gmail (E15-3): the ones waiting for an answer,
  * mail that couldn't be linked to an application, and recent updates.
  */
-export default async function InboxPage() {
-  const [inbox, connection, settings, aiReady, timeZone, applications] = await Promise.all([
+export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
+  const [params, settings, timeZone] = await Promise.all([searchParams, loadSettings(), userTimeZone()]);
+  if (settings.outlookAccountEnc && params.provider !== "google") {
+    return <OutlookInbox
+      account={settings.outlookAccountEnc}
+      timeZone={timeZone}
+      query={typeof params.q === "string" ? params.q.trim() : ""}
+      cursor={typeof params.cursor === "string" ? params.cursor : undefined}
+      selected={typeof params.message === "string" ? params.message : undefined}
+    />;
+  }
+  const [inbox, connection, aiReady, applications] = await Promise.all([
     loadInbox(),
     googleConnection(),
-    loadSettings(),
     isAiConfigured(),
-    userTimeZone(),
     applicationChoices(),
   ]);
   return (
