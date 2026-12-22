@@ -117,11 +117,17 @@ function Catalog({ catalog }: { catalog: CatalogView }) {
             Portals reviewed for the catalog: each has an official API or a public feed, or terms that allow it, and reaches only its own hosts.
           </p>
         </div>
-        {catalog.readAt === null ? (
+        {catalog.refreshDisabled && (
+          <p role="note" className="text-meta text-muted">
+            Catalog refreshes are disabled on this server. {catalog.readAt ? "Showing the saved catalog." : "No catalog has been saved. You can still add a portal from a file."}
+          </p>
+        )}
+        {catalog.readAt === null && !catalog.refreshDisabled && (
           <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
             The catalog can&apos;t be reached right now. Try again later; Add portal takes a config from a file or a link meanwhile.
           </p>
-        ) : (
+        )}
+        {catalog.readAt !== null && (
           <>
             <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
               <Select label="Country" value={country} onChange={(event) => setCountry(event.target.value)}>

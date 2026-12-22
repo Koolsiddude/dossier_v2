@@ -17,6 +17,7 @@ const status: SettingsStatus = {
   jobs: { tone: "look", state: "1 of 2 portals working. Adzuna has failed since 12 Nov.", meta: "JSearch", note: "Adzuna stopped working", problem: { summary: "Adzuna has failed since 12 Nov", fix: "Fix Adzuna" } },
   agent: on("On · daily at 07:00"),
   google: on("Gmail and Calendar"),
+  outlook: on("Outlook Calendar"),
   notifications: on("1 channel"),
   connector: { tone: "off", state: "Use Dossier from Claude and other MCP apps", meta: "Off", note: "Off", problem: null },
   data: on("Backed up today at 02:00"),

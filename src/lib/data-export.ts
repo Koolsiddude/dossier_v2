@@ -62,6 +62,8 @@ export const INSTALL_SETTINGS: readonly string[] = [
   "announcementsDismissed",
   "googleClientId",
   "googleClientSecretEnc",
+  "outlookClientEnc",
+  "outlookAccountEnc",
   "browserTimeZone",
   "lastOrigin",
   "portalNotices",

@@ -4,6 +4,22 @@ Dossier is a single-user app you run on your own server. This page is for whoeve
 
 In short: everything you enter is kept in your own database (PostgreSQL, or an SQLite file, as in the desktop app) and data directory. What leaves your server goes to the AI provider you choose and the job search portals you switch on, to Google if you connect Gmail and Calendar, to Hacker News and startups' own sites once you use Startups, to TypeSafe, OpenAI or OpenRouter if you choose one of them for scoring, to Anthropic through Claude, or another app you connect, if you turn on the MCP connector, to the notification channels you add, plus an update check you can turn off, requests for the project's current notices and portal catalog, and a daily usage ping, only if you agree to it. With a local model, your profile, postings and documents never leave your server. With a hosted one, keeping the database on your server covers only part of where your data goes.
 
+## Privacy defaults (local build)
+
+Both Docker targets and Compose configurations default to `DOSSIER_TELEMETRY=off` and `DOSSIER_PROJECT_CHECKS=off`. The first disables the usage ping and consent prompt. The second stops automatic GitHub release checks, announcements and portal catalog downloads, even in setup and **Browse portals**. Saved data remains available, but new notices and portal updates or withdrawals won't arrive. **Check for updates** in Settings → About still contacts GitHub when pressed.
+
+Build from this checkout with `docker build -t dossier-outlook:1.16.0-search .`, then follow the [production setup](README.md#run-this-fork-with-azure-database-for-postgresql). The upstream image doesn't implement `DOSSIER_PROJECT_CHECKS`. Set it to `on` to restore the normal checks described below, independently of telemetry. Neither setting blocks configured integrations or job searches.
+
+## Personal Outlook Calendar (local build)
+
+Settings → Outlook Calendar connects a personal Microsoft account to the dashboard using Microsoft Graph. In Microsoft Entra, register an app for **Personal accounts only**, with a **Web** redirect of `http://localhost:3000/api/outlook/callback` for the default local setup. Add delegated `Calendars.ReadWrite` and `offline_access`. Save the application ID and client secret **value** in Dossier, then sign in with Microsoft. Calendar setup does not request mail access.
+
+Optional: add delegated `Mail.Read` to that app and choose **Allow read-only Outlook mail** in Inbox. Consent covers reading the mailbox; Dossier only requests Inbox message summaries and the plain-text body you open. Messages are not written to the database, sent to AI, or marked read. The Gmail workflow remains separate. **Reconnect calendar only** disables Outlook mail in Dossier; revoke the app's grant at Microsoft to withdraw previously granted permissions.
+
+Inbox searches send your query to Microsoft Graph to search senders, subjects and message text in the Inbox folder (up to 1,000 matches). Search terms appear in the page URL and may remain in browser history. Dossier does not build a local mail index.
+
+While connected, Outlook replaces Google as the dashboard and interview calendar. The dashboard reads the visible dates from your default calendar. Other events are not stored. Scheduling syncs interview times, role and company to Outlook. Changes to linked events, including deletions, come back on refresh or during the scheduled check while the app runs. Interview length, location and participants can be saved on the interview. This does not import unrelated meetings as applications. The app stores credentials encrypted in its database, outside JSON exports. Disconnecting removes the local credentials, not events. To revoke consent, use [Microsoft account permissions](https://account.live.com/consent/Manage).
+
 ## What Dossier keeps
 
 | What | Where | Kept until |

@@ -88,6 +88,9 @@ const schema = z.object({
       .toLowerCase()
       .pipe(z.enum(["on", "off"], { error: (issue) => `DOSSIER_TELEMETRY must be on or off (got "${String(issue.input)}").` })),
   ),
+  DOSSIER_PROJECT_CHECKS: optional(
+    z.string().trim().toLowerCase().pipe(z.enum(["on", "off"], { error: "DOSSIER_PROJECT_CHECKS must be on or off." })),
+  ),
   DOSSIER_AI_PROVIDER: optional(
     z.enum(AI_PROVIDERS, {
       error: (issue) =>

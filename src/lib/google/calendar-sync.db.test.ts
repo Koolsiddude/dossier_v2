@@ -17,6 +17,9 @@ vi.mock("@/lib/env", () => ({
 vi.mock("@/lib/time-zone", () => ({ userTimeZone: async () => "Europe/Berlin", lastKnownTimeZone: async () => "Europe/Berlin" }));
 
 import { encryptSecret, GOOGLE_TOKEN } from "@/lib/secrets";
+import { calendarOf, connectOutlook, saveClient } from "@/lib/outlook/account";
+import { readInbox } from "@/lib/outlook/inbox";
+import { loadSettings, saveSettings } from "@/lib/settings-data";
 
 import { pullInterviewEvents, scheduleInterview, syncInterviewToCalendar } from "./availability";
 import { loadCalendar } from "./calendar-data";
@@ -78,6 +81,113 @@ const setDate = async (iso: string | null) => {
   await prisma().application.update({ where: { id: "nw" }, data: { nextInterviewAt: iso ? new Date(iso) : null } });
   return syncInterviewToCalendar("nw");
 };
+
+describe("Personal Outlook Calendar", () => {
+  beforeEach(async () => {
+    await prisma().googleAccount.deleteMany();
+    await saveClient({ id: "ac7d2804-a9bf-4269-b335-c65bb5a9eb18", secret: "test-client" });
+    const microsoft = vi.fn(async (input: string, init: RequestInit) => {
+      const url = new URL(input);
+      const method = init.method ?? "GET";
+      if (url.hostname === "login.microsoftonline.com") {
+        const scope = new URLSearchParams(String(init.body)).get("scope");
+        return Response.json({ access_token: "access", refresh_token: "refresh", expires_in: 3600, scope });
+      }
+      expect(url.hostname).toBe("graph.microsoft.com");
+      if (url.pathname.endsWith("/calendar")) return Response.json({ id: "personal", canEdit: true });
+      if (url.pathname.endsWith("/calendarView")) return Response.json({ value: [...events.values()] });
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      const id = "outlook-event";
+      if (method === "POST") events.set(id, { id, ...body });
+      if (method === "PATCH") Object.assign(events.get(id)!, body);
+      if (method === "DELETE") {
+        events.delete(id);
+        return new Response(null, { status: 204 });
+      }
+      return events.has(id) ? Response.json(events.get(id)) : Response.json({ error: { code: "ErrorItemNotFound" } }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", microsoft);
+    await connectOutlook("code", "verifier", "http://localhost:3000/api/outlook/callback", (await loadSettings()).outlookClientEnc!);
+  });
+
+  it("requires separate consent and opens Inbox messages as text without writing to Outlook", async () => {
+    const settings = await loadSettings();
+    const calendarId = calendarOf(settings.outlookAccountEnc!);
+    const requests = vi.mocked(fetch);
+    requests.mockClear();
+    await expect(readInbox(calendarId)).rejects.toThrow("Reconnect");
+    expect(requests).not.toHaveBeenCalled();
+    await connectOutlook("code", "verifier", "http://localhost:3000/api/outlook/callback", settings.outlookClientEnc!, true);
+    requests.mockClear();
+    requests.mockResolvedValueOnce(Response.json({ value: [
+      { id: "one", subject: "Interview", receivedDateTime: "2026-10-22T12:15:00Z", isRead: false },
+    ] })).mockResolvedValueOnce(Response.json({ body: { contentType: "text", content: "Tuesday at noon" } }));
+    expect((await readInbox(calendarId, { selected: "one" })).body).toBe("Tuesday at noon");
+    expect(requests.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual(["GET", "GET"]);
+    expect(requests.mock.calls[1][0]).toBe("https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/one?$select=body");
+    await expect(readInbox(calendarId, { cursor: "https://example.com/next" })).rejects.toThrow("Invalid Inbox page");
+    expect(requests).toHaveBeenCalledTimes(2);
+  });
+
+  it("searches the Inbox on Graph, follows its next link unchanged and restores normal ordering for blank searches", async () => {
+    const { outlookClientEnc, outlookAccountEnc } = await loadSettings();
+    const calendarId = calendarOf(outlookAccountEnc!);
+    await connectOutlook("code", "verifier", "http://localhost:3000/api/outlook/callback", outlookClientEnc!, true);
+    const requests = vi.mocked(fetch);
+    requests.mockClear();
+    const next = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$skiptoken=a%2Bb%3D";
+    requests.mockResolvedValueOnce(Response.json({ value: [], "@odata.nextLink": next }))
+      .mockResolvedValueOnce(Response.json({ value: [] }))
+      .mockResolvedValueOnce(Response.json({ value: [] }));
+    const query = "  R&D + hiring  ";
+    const first = await readInbox(calendarId, { query });
+    const search = new URL(String(requests.mock.calls[0][0]));
+    expect(search.pathname).toBe("/v1.0/me/mailFolders/inbox/messages");
+    expect(search.searchParams.get("$search")).toBe('"R&D + hiring"');
+    expect(search.searchParams.has("$orderby")).toBe(false);
+    await readInbox(calendarId, { query, cursor: first.next });
+    expect(requests.mock.calls[1][0]).toBe(next);
+    await readInbox(calendarId, { query: "   " });
+    const latest = new URL(String(requests.mock.calls[2][0]));
+    expect(latest.searchParams.has("$search")).toBe(false);
+    expect(latest.searchParams.get("$orderby")).toBe("receivedDateTime desc");
+  });
+
+  it("links one event, preserves its time zone, moves it both ways and handles Outlook deletion", async () => {
+    await setDate("2026-10-22T11:00:00Z");
+    await setDate("2026-10-22T12:00:00Z");
+    expect(events.size).toBe(1);
+    const event = events.get("outlook-event")!;
+    expect(event.start).toEqual({ dateTime: "2026-10-22T12:00:00.000", timeZone: "UTC" });
+    event.start.dateTime = "2026-10-22T12:15:00.0000000";
+    const view = await loadCalendar(["2026-10-22"]);
+    expect(view.source.status).toBe("outlook");
+    expect(view.items).toHaveLength(1);
+    expect(view.items[0]).toMatchObject({ kind: "interview", href: "/applications/nw" });
+    expect((await application()).nextInterviewAt).toEqual(new Date("2026-10-22T12:15:00Z"));
+    events.clear();
+    await pullInterviewEvents();
+    expect((await application()).nextInterviewAt).toBeNull();
+  });
+
+  it("does not interpret an outage as cancellation, and deletes only the linked event", async () => {
+    await setDate("2026-10-22T11:00:00Z");
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await expect(pullInterviewEvents()).rejects.toThrow("503");
+    expect((await application()).nextInterviewAt).not.toBeNull();
+    await setDate(null);
+    expect(events.size).toBe(0);
+  });
+
+  it("never sends Google event IDs to Outlook or clears them on pull", async () => {
+    await prisma().application.update({ where: { id: "nw" }, data: { interviewEventId: "original", interviewCalendarId: "primary" } });
+    await expect(setDate("2026-10-22T11:00:00Z")).rejects.toThrow("another calendar");
+    expect(await pullInterviewEvents()).toBe(0);
+    expect((await application()).interviewEventId).toBe("original");
+    await saveSettings({ outlookAccountEnc: null, outlookClientEnc: null });
+    expect(await pullInterviewEvents()).toBe(0);
+  });
+});
 
 describe("Dossier to Google", () => {
   it("adds the interview, moves it keeping its length, and deletes it with the date", async () => {

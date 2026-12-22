@@ -26,7 +26,7 @@ export function ItemLink({ item, className, children }: { item: CalendarItem; cl
   return (
     <a href={item.href} target="_blank" rel="noopener noreferrer" className={classes}>
       {children}
-      <span className="sr-only"> (opens Google Calendar in a new tab)</span>
+      <span className="sr-only"> (opens calendar in a new tab)</span>
     </a>
   );
 }

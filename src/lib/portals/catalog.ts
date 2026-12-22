@@ -109,7 +109,8 @@ type ReadOptions = { now?: Date; fetchImpl?: typeof fetch; base?: string; force?
  * so a backend that fails isn't asked on every page.
  */
 export async function readCatalog({ now = new Date(), fetchImpl = fetch, base = env.DOSSIER_API_URL ?? API_URL, force = false, db = prisma }: ReadOptions = {}): Promise<"read" | "same" | "skipped" | "failed"> {
-  if (!checkRuns() && !force) return "skipped";
+  // Setup and Browse portals can override the schedule, not the server policy.
+  if (env.DOSSIER_PROJECT_CHECKS === "off" || (!force && !checkRuns())) return "skipped";
   // Pages loading together share one read.
   if (globalForCatalog.catalogReading) return (await globalForCatalog.catalogReading) as "read";
   const reading = (async () => {
@@ -197,13 +198,14 @@ export type CatalogPortalView = {
   installedVersion: string | null;
 };
 
-export type CatalogView = { portals: CatalogPortalView[]; readAt: string | null };
+export type CatalogView = { portals: CatalogPortalView[]; readAt: string | null; refreshDisabled?: boolean };
 
 /** The catalog for Browse portals, each entry with where it stands on this install. */
 export async function catalogView(installed: ReadonlyMap<string, string>, builtIns: ReadonlySet<string>, db: Db = prisma): Promise<CatalogView> {
   const { portals, withdrawn, readAt } = await loadCatalog(db);
   const gone = new Set(withdrawn.map((entry) => entry.id));
   return {
+    refreshDisabled: env.DOSSIER_PROJECT_CHECKS === "off",
     readAt: readAt?.toISOString() ?? null,
     portals: portals
       .filter((portal) => !gone.has(portal.id))
